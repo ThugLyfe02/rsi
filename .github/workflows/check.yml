@@ -1,23 +1,44 @@
 name: verify
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   replay:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest -v
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: cargo test --manifest-path engine/Cargo.toml --offline --locked
+      - run: cargo build --manifest-path engine/Cargo.toml --release --offline --locked
+      - run: python audit.py && python -m unittest -v
   component:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
       - run: rustup target add wasm32-wasip2
-      - run: cargo build -p router --target wasm32-wasip2 --release
-      - run: cargo clippy -p rsi-host --all-targets -- -D warnings
-      - run: cargo test -p rsi-host
-      - run: cargo build -p rsi-host
-      - run: python3 smoke.py
+      - run: cargo generate-lockfile
+      - run: cargo build --locked -p router --target wasm32-wasip2 --release
+      - run: cargo clippy --locked -p rsi-host --all-targets -- -D warnings
+      - run: cargo test --locked -p rsi-host
+      - run: cargo build --locked -p rsi-host
+      - run: python smoke.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resolved-host-lock
+          path: Cargo.lock
+      - uses: prefix-dev/setup-pixi@v0.9.1
+        with:
+          run-install: false
+      - run: pixi exec --spec rattler-build -- rattler-build build --recipe recipe/recipe.yaml --output-dir channel
+      - run: python channel_test.py

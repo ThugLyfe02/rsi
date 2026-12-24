@@ -6,7 +6,7 @@ build:
   noarch: generic
   script:
     - mkdir -p "$PREFIX/share/rsi"
-    - cp "$RECIPE_DIR/../factory.py" "$RECIPE_DIR/../bridge.py" "$PREFIX/share/rsi/"
+    - cp "$RECIPE_DIR/../factory.py" "$RECIPE_DIR/../bridge.py" "$RECIPE_DIR/../monitor.py" "$PREFIX/share/rsi/"
     - cp "$RECIPE_DIR/../target/wasm32-wasip2/release/router.wasm" "$PREFIX/share/rsi/"
 requirements:
   run:

@@ -4,6 +4,7 @@ import os
 import sqlite3
 import subprocess
 import time
+from monitor import circuit
 from pathlib import Path
 
 HOST = 'target/debug/rsi-host'
@@ -45,9 +46,11 @@ def respond(db, payload, runner=route):
         policy = json.loads(receipt)['active']
         secondary = runner(policy,obj['bucket'])
         agree = secondary == obj['legacy']
+        paused = circuit(db,generation)
         response = json.dumps(dict(version=1, type='ActionResult', id=key, shadow=True,
-                                   generation=generation, secondary=secondary, agree=agree))
+                                   generation=generation, secondary=obj["legacy"] if paused else secondary, agree=agree, fallback=paused, observed=secondary))
         db.execute('INSERT INTO replies VALUES(?,?,?,?,?)',(key,canonical,response,generation,agree))
+        circuit(db,generation)
         return response
 
 

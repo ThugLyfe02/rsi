@@ -1,0 +1,44 @@
+"""CI only: sign with ephemeral credentials and install from local channel."""
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from release import check, manifest
+from trust import seal
+
+
+def smoke():
+    artifact, = Path('channel/noarch').glob('*.conda')
+    rev = os.environ['GITHUB_SHA']
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        key = Ed25519PrivateKey.generate()
+        secret, public = root/'key',root/'pub'
+        secret.write_bytes(key.private_bytes_raw())
+        public.write_bytes(key.public_key().public_bytes_raw())
+        packet = seal('rattler',manifest(artifact,rev),secret)
+        secret.unlink()
+        check(artifact,rev,packet,public)
+        uri = Path('channel').resolve().as_uri()
+        (root/'pixi.toml').write_text(f'''[workspace]
+name = "test-rsi"
+channels = ["{uri}", "conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+rsi-shadow = "==0.1.0"
+''')
+        subprocess.run(['pixi','install'],cwd=root,check=True,timeout=600)
+        prefix = root/'.pixi/envs/default'
+        installed = prefix/'share/rsi'
+        for path in [Path('factory.py'),Path('bridge.py'),Path('monitor.py'),
+                     Path('target/wasm32-wasip2/release/router.wasm')]:
+            if path.read_bytes() != (installed/path.name).read_bytes():
+                raise ValueError('installed content mismatch')
+        subprocess.run([prefix/'bin/python',installed/'factory.py',':memory:','demo'],
+                       check=True,timeout=30)
+
+
+if __name__ == '__main__':
+    smoke()
