@@ -1,0 +1,23 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v
+  component:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-wasip2
+      - run: cargo build -p router --target wasm32-wasip2 --release
+      - run: cargo clippy -p rsi-host --all-targets -- -D warnings
+      - run: cargo test -p rsi-host
+      - run: cargo build -p rsi-host
+      - run: python3 smoke.py

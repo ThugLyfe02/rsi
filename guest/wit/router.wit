@@ -1,0 +1,4 @@
+package factory:routing@1.0.0;
+world router {
+    export route: func(policy: u32, bucket: u32) -> bool;
+}
