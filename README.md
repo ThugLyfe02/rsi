@@ -337,3 +337,12 @@ telemetry database. Each workflow also preserves per-run aggregate artifacts.
 scorpion_alerts.py uses the MFF historical loader and its canonical message
 renderer to check ticker, side, strike, bid and expiry round trips. This is
 a parser consistency check, not a claim about parsing original messages.
+
+The trend step reads the previous successful main run's evidence with a
+read-only Actions token, checks its digest and carries up to 365 run records.
+It never executes archived files. Derive per-day trends from the median
+pairwise slope over at most 30 UTC dates. Latest run per day wins. At least
+three distinct days are necessary. Count distinct source heads separately.
+Repeated workloads are timing measurements, not additional independent
+alerts or evidence of trading improvements. Retention depends on GitHub
+Actions artifact availability. Restore missing history before resuming.

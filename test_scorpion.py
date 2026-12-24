@@ -30,3 +30,15 @@ class Shadow(unittest.TestCase):
                 result = replay(root,'HEAD','test',1)
             self.assertGreater(result['repairs'],0)
             self.assertIsNone(result['velocity'])
+
+class Trends(unittest.TestCase):
+    def test_daily(self):
+        from scorpion_trend import trend
+        rows = [dict(day='2026-12-0'+str(i),metrics={'ms':2*i}) for i in (1,1,2,4)]
+        self.assertIsNone(trend(rows[:3])['per_day'])
+        self.assertEqual(trend(rows)['per_day']['ms'],2)
+
+    def test_incomplete(self):
+        from scorpion_trend import read_metric
+        with self.assertRaises(ValueError):
+            read_metric(lambda name:dict(failed=1))
