@@ -1,0 +1,4 @@
+/target/
+*.db*
+__pycache__/
+/channel/
