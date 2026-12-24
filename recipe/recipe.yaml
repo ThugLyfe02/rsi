@@ -1,17 +1,28 @@
 package:
   name: rsi-shadow
-  version: "0.1.0"
+  version: "0.2.0"
 build:
   number: 0
-  noarch: generic
   script:
-    - mkdir -p "$PREFIX/share/rsi"
-    - cp "$RECIPE_DIR/../factory.py" "$RECIPE_DIR/../bridge.py" "$RECIPE_DIR/../monitor.py" "$PREFIX/share/rsi/"
-    - cp "$RECIPE_DIR/../target/wasm32-wasip2/release/router.wasm" "$PREFIX/share/rsi/"
+    - |
+      set -eu
+      cd "$RECIPE_DIR/.."
+      out="$PREFIX/share/rsi"
+      mkdir -p "$out/engine/target/release" "$out/target/debug" "$out/target/wasm32-wasip2/release"
+      cp factory.py bridge.py monitor.py native.py portfolio.py retention.py trust.py benchmark.py live.py telemetry.py "$out/"
+      cp engine/target/release/rsi-evolve "$out/engine/target/release/"
+      cp target/debug/rsi-host "$out/target/debug/"
+      cp target/wasm32-wasip2/release/router.wasm "$out/target/wasm32-wasip2/release/"
 requirements:
   run:
     - python >=3.11,<3.14
+    - cryptography >=43
+    - redis-py >=5
+    - libgcc
+    - __glibc >=2.39
 tests:
   - script:
       - |
         python "$PREFIX/share/rsi/factory.py" :memory: demo
+        python "$PREFIX/share/rsi/portfolio.py" --help
+        python "$PREFIX/share/rsi/benchmark.py" --help

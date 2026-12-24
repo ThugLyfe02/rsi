@@ -37,6 +37,7 @@ jobs:
       - run: cargo clippy --locked -p rsi-host --all-targets -- -D warnings
       - run: cargo test --locked -p rsi-host
       - run: cargo build --locked -p rsi-host
+      - run: cargo build --manifest-path engine/Cargo.toml --release --offline --locked
       - run: python smoke.py
       - run: python stream_smoke.py
       - uses: actions/upload-artifact@v4
@@ -51,7 +52,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: checked-package
-          path: channel/noarch/*.conda
+          path: channel/linux-64/*.conda
           if-no-files-found: error
   provenance:
     needs: [replay, component]

@@ -7,8 +7,8 @@ import time
 from monitor import circuit
 from pathlib import Path
 
-HOST = 'target/debug/rsi-host'
-GUEST = 'target/wasm32-wasip2/release/router.wasm'
+HOST = Path(__file__).resolve().parent/'target/debug/rsi-host'
+GUEST = Path(__file__).resolve().parent/'target/wasm32-wasip2/release/router.wasm'
 
 
 def route(policy, bucket):

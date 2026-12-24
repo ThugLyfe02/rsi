@@ -9,7 +9,7 @@ from trust import seal
 
 
 def smoke():
-    artifact, = Path('channel/noarch').glob('*.conda')
+    artifact, = Path('channel/linux-64').glob('*.conda')
     rev = os.environ['GITHUB_SHA']
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -27,13 +27,14 @@ channels = ["{uri}", "conda-forge"]
 platforms = ["linux-64"]
 
 [dependencies]
-rsi-shadow = "==0.1.0"
+rsi-shadow = "==0.2.0"
 ''')
         subprocess.run(['pixi','install'],cwd=root,check=True,timeout=600)
         prefix = root/'.pixi/envs/default'
         installed = prefix/'share/rsi'
+        subprocess.run([prefix/"bin/python","-I","-c",Path("installed_check.py").read_text()],cwd=root,check=True,timeout=60)
         for path in [Path('factory.py'),Path('bridge.py'),Path('monitor.py'),
-                     Path('target/wasm32-wasip2/release/router.wasm')]:
+                     Path('portfolio.py'),Path('benchmark.py'),Path('native.py')]:
             if path.read_bytes() != (installed/path.name).read_bytes():
                 raise ValueError('installed content mismatch')
         subprocess.run([prefix/'bin/python',installed/'factory.py',':memory:','demo'],

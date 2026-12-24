@@ -21,7 +21,7 @@ def propose(db, rows):
     validate(rows)
     parent,_,head = tip(db)
     payload = str(parent)+'\n'+''.join(' '.join(map(str,r[1:]))+'\n' for r in rows)
-    raw = subprocess.check_output(['engine/target/release/rsi-evolve'],input=payload.encode(),
+    raw = subprocess.check_output([str(Path(__file__).resolve().parent/'engine/target/release/rsi-evolve')],input=payload.encode(),
                                   timeout=10,env={})
     result = json.loads(raw)
     if result['version'] != 1:
