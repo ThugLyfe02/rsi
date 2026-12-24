@@ -13,7 +13,7 @@ install -d -m 0750 -o root -g scorpion-shadow /etc/scorpion-shadow
 release=/opt/scorpion/$revision
 stage=$(mktemp -d /opt/scorpion/build.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
-git archive "$revision" shadow_worker.py paper_shadow.py scorpion_paper.py deploy/scorpion-shadow.service | tar -x -C "$stage"
+git archive "$revision" intelligence.py shadow_worker.py paper_shadow.py scorpion_paper.py deploy/scorpion-shadow.service | tar -x -C "$stage"
 git init -q "$stage/source"
 git -C "$stage/source" fetch -q --depth=1 https://github.com/ThugLyfe02/scorpion-mff-stack.git "$mff"
 test "$(git -C "$stage/source" rev-parse FETCH_HEAD)" = "$mff"

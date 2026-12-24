@@ -15,6 +15,7 @@ from pathlib import Path
 
 from paper_shadow import accounting, initialize, poll_chat, poll_fills, quotes, get
 from scorpion_paper import parser
+from intelligence import reconcile, monitor, evaluate, summarize, economic_checkpoint
 
 
 def replace(path, data):
@@ -68,11 +69,14 @@ class Worker:
             self.lock.close()
             raise
         self.jobs={'fills':lambda:poll_fills(self.db,cfg,fetch),
+                   'positions':lambda:reconcile(self.db,fetch),
                    'chat':lambda:poll_chat(self.db,cfg,parse,fetch)}
         for kind in ('stocks','options'):
             if cfg[kind]:
                 self.jobs[kind]=lambda kind=kind:quotes(self.db,cfg,kind,fetch)
         self.health={k:dict(next_due=0,failures=0,error='starting') for k in self.jobs}
+        self.research={}
+        self.last_evaluation=0
         self.last_book=None
         self.last_report=None
 
@@ -86,16 +90,22 @@ class Worker:
             h=self.health[name]
             if now<h['next_due']:
                 continue
+            h['attempt']=now
             try:
                 count=job()
+                h['streak']=h.get('streak',0)+1
+                recovering=h.get('quarantine',False) and h['streak']<3
+                h['quarantine']=recovering
                 changed |= name in ('fills','chat') and count>0
                 backlog=count==100 and name in ('fills','chat')
-                h.update(last_ok=now,error='backlog' if backlog else None,failures=0,
+                h.update(last_ok=now,error='backlog' if backlog else ('recovering' if recovering else None),failures=0,
                          next_due=now+(2 if backlog else 15),records=count)
             except (sqlite3.DatabaseError,MemoryError):
                 raise
             except Exception as exc:
+                h['streak']=0
                 h['failures']+=1
+                h['quarantine']=h.get('quarantine',False) or h['failures']>=3
                 wait=min(300,5*2**min(h['failures'],6))
                 if getattr(exc,'code',None)==429:
                     try:
@@ -105,20 +115,31 @@ class Worker:
                 h.update(error=type(exc).__name__,next_due=now+wait)
         if changed:
             self.last_report=None
+        incidents=monitor(self.db,self.health,now)
         blocked=any(self.health[k]['error'] or now-self.health[k].get('last_ok',0)>60
-                    for k in ('chat','fills'))
+                    for k in ('chat','fills','positions')) or (self.health['positions'].get('last_ok',0)<self.health['fills'].get('last_ok',0))
         report={'status':'pending','strategies':{}}
         if not blocked:
             try:
                 book=self.book.read_bytes()
+                journal=json.loads(book)
+                if not isinstance(journal,dict):
+                    raise ValueError('invalid journal')
+                if changed or book!=self.last_book or now-self.last_evaluation>=30:
+                    evaluate(self.db,journal,now)
+                    self.research=summarize(self.db)
+                    self.last_evaluation=now
                 if self.last_report is None or book!=self.last_book:
-                    self.last_report=accounting(self.db,json.loads(book))
+                    self.last_report=accounting(self.db,journal)
                     self.last_book=book
                 report=self.last_report
             except (ValueError,KeyError,OSError,ArithmeticError,TypeError):
                 report={'status':'journal_invalid','strategies':{}}
         degraded=any(h['error'] for h in self.health.values()) or report['status'] not in ('paper_only','no_fills')
-        result=dict(heartbeat=now,shadow=True,feeds=self.health,report=report,
+        usable=self.research if not blocked and report['status']!='journal_invalid' else {}
+        head=economic_checkpoint(self.db,report,usable,now)
+        result=dict(economic_head=head,heartbeat=now,shadow=True,feeds=self.health,report=report,
+                    incidents=incidents,research=usable,
                     state='degraded' if degraded else 'polling')
         replace(self.folder/'status.json',result)
         return result

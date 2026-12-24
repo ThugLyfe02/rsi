@@ -48,7 +48,9 @@ if __name__=='__main__':
         value=read('CALL TICKER QQQ STRIKE $500 Exp 2026-12-31 Current BID Price $1.00')
         if value is None or value['side']!='CALL' or value['ticker']!='QQQ':
             raise ValueError('signal parser contract')
+        from intelligence import archive
         result=historical(root)
+        result['paired_comparison']=archive(root)
         Path(sys.argv[3]).write_text(json.dumps(result,indent=2))
         print(json.dumps(result))
     elif mode=='observe':

@@ -389,3 +389,65 @@ seconds. Check coverage separately. No interpolation or delayed substitution.
 During closed markets stale quote warnings are expected. The process retries
 with backoff and commits each page with its cursor. Protect private logs and
 retain a backup. Repeated provider errors require operator review.
+
+## Research and reconciliation in 0.3.0
+
+Use a dedicated, long-only, flat-start paper account. The private worker
+compares quantities reconstructed from all recorded fills with the independent
+paper positions endpoint. Any discrepancy, missing feed or unfinished page
+blocks the account report. This cannot detect offsetting missing fills or
+replace reconciliation of fees and adjustments. The worker retries reads,
+never creates remedial trades. After three consecutive provider failures,
+three successful polls are required for recovery. Monitor status.json,
+incidents and fault_edges. Only error classes and counts are stored there.
+
+### Decision evidence
+
+Add an optional decisions object to private book.json keyed by the original
+entry message ID. The producer supplies one choice per signal. For example:
+
+    {"decisions":{"123":{"strategy":"alpha_v1","symbol":"XYZ","action":"skip","reason":"spread","quantity":3,"horizon":300}}}
+
+Retain the existing orders and fees_by_activity fields. A decision is
+immutable after registration. Use take or skip and 60, 300 or 900 seconds.
+Select the instrument in the watchlist. Option plans require ISO expiry,
+matching strike, underlying and right. Coverage in status.json distinguishes
+unregistered signals from registered plans and missing observations.
+The clock starts at worker registration. This is a forward test of the
+submitted plan. It cannot reconstruct the original signal price retrospectively.
+
+The first ask within 15 seconds of registration and first bid within
+15 seconds after the horizon define a hypothetical long trade. Wait another
+15 seconds for delivery. Missing evidence is recorded and never zero-filled.
+The model ignores depth, queue priority, fees, exercise and market impact.
+Fixed-horizon marks on submitted quantities are separate from FIFO realized
+paper returns. A skip has zero chosen exposure. A take has zero exposure
+in its skip alternative. Positive alternative delta favors the other action.
+For matched buys, target exposure plus sizing and entry price effects equals
+the gross fill mark. A fresh ask at each fill splits price effects into timing
+and residual. These are accounting identities, not causal estimates. A late
+journal or fill can leave attribution incomplete. The frozen first evaluation
+is retained for audit. Never treat these correlated windows as additive P&L.
+
+Report spread regimes at entry using spread divided by ask, with 0.5% and
+2% boundaries. Monitor the latest five daily average chosen basis-point
+outcomes versus the preceding five within each strategy, regime and horizon.
+A negative and deteriorating recent window triggers a research flag. Research
+allocation is a suggested integer observation budget, never capital. The
+economics table stores changed cumulative snapshots. Keep economic_head on an
+independent trusted system to verify history with verify_economics. Local
+hashes alone do not protect against a malicious writer.
+
+### Cross-system directory
+
+    python exchange.py local.db registry.json current.json prior.json 0 memory.json
+
+Each registry entry is a locally chosen name mapped to enabled (boolean),
+packet (signed donor policy path), public (pinned public key path), checkpoint
+(trusted digest) and mapping (source/target bucket pairs). The final memory
+argument is optional. The integer parent must match the local signed active
+mask. Disabling an entry revokes its use in future searches. The directory
+compares signed proposals against local paired training data and historical
+cases, ranks supported candidates, and stores deduplicated assessments.
+It never installs code or promotes a policy. Use the independent verifier
+with fresh holdout data for any proposed change.

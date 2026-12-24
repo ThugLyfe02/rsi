@@ -17,6 +17,8 @@ def verify():
         if url.startswith(CHAT):
             return [] if params['after']=='3' else [dict(id='3',channel_id=channel,
                 timestamp=start,author={'id':'1'},content='CALL TICKER QQQ STRIKE $500 Exp 2026-12-31 Current BID Price $1.00')]
+        if url==PAPER+'positions':
+            return []
         if url==PAPER+'account':
             return {'id':'fixture'}
         if url==PAPER+'account/activities/FILL':

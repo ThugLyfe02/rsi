@@ -26,6 +26,8 @@ class Lifecycle(unittest.TestCase):
             if params['after']=='3':
                 return [dict(id='4',channel_id='1',author={'id':'2'},timestamp=self.cfg['start'],content='private message')]
             return []
+        if url==PAPER+'positions':
+            return []
         if url==PAPER+'account':
             return {'id':'paper'}
         if url==PAPER+'account/activities/FILL':
@@ -70,3 +72,27 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(w.tick(1)['report']['status'],'journal_invalid')
         self.book.write_text('{}')
         self.assertEqual(w.tick(2)['report']['status'],'no_fills')
+
+    def test_quarantine_requires_three_good_polls(self):
+        worker=self.start()
+        self.addCleanup(worker.close)
+        for t in [100,110,130]:
+            worker.tick(t)
+        self.fail=False
+        for t in [170,185]:
+            self.assertEqual(worker.tick(t)['report']['status'],'pending')
+        result=worker.tick(200)
+        self.assertEqual(result['state'],'polling')
+        self.assertFalse(result['feeds']['chat']['quarantine'])
+
+    def test_unexplained_inventory_blocks_report(self):
+        self.fail=False
+        def fetch(url,params):
+            if url==PAPER+'positions':
+                return [dict(symbol='XYZ',qty=1,side='long')]
+            return self.fetch(url,params)
+        worker=Worker(self.folder,self.cfg,lambda _:dict(ticker='XYZ'),self.book,fetch)
+        self.addCleanup(worker.close)
+        result=worker.tick(100)
+        self.assertEqual(result['report']['status'],'pending')
+        self.assertEqual(result['feeds']['positions']['error'],'ValueError')
