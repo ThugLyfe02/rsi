@@ -13,4 +13,5 @@ requirements:
     - python >=3.11,<3.14
 tests:
   - script:
-      - python "$PREFIX/share/rsi/factory.py" :memory: demo
+      - |
+        python "$PREFIX/share/rsi/factory.py" :memory: demo
