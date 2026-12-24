@@ -62,3 +62,27 @@ class Replay(unittest.TestCase):
         self.assertTrue(readiness(self.db,1))
         self.db.execute('update replies set agree=0 where key="k"')
         self.assertFalse(readiness(self.db,1))
+
+    def test_exhaustive_energy_oracle(self):
+        from factory import energy_table
+        rows = [[str(i), i, i % 2, 50+i, 5, 1-i%2, 100, 9] for i in range(16)]
+        candidate, _, _ = search(rows, 345, 22)
+        weights = energy_table(rows)
+
+        def cost(mask):
+            return sum(w for i,w in enumerate(weights) if mask & (1<<i))
+
+        self.assertEqual(cost(candidate), min(map(cost, range(65536))))
+
+    def test_all_masks_route_selection(self):
+        from factory import metrics
+        rows = [[str(i),i,0,10,20,1,30,40] for i in range(16)]
+        for mask in range(65536):
+            reconstructed = sum(metrics(row,mask)[0] * (2**i) for i,row in enumerate(rows))
+            self.assertEqual(reconstructed, mask)
+
+    def test_reject_accuracy_loss(self):
+        row = ['id',0,1,20,40,0,10,10]
+        verdict = verify([row],0,1,1)
+        self.assertEqual(verdict['counterexample'],row)
+        self.assertFalse(verdict['pass_gate'])
