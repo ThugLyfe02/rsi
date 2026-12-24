@@ -181,3 +181,62 @@ done
 sha256sum --check SHA256SUMS
 test "$(cat REVISION)" = "${EXPECTED_SHA:?}"
 ```
+
+## Adaptive portfolio research
+
+Use this optional training-only planner on an initialized signed database. It
+reads the existing native proposer and returns a single proposal or null.
+The verifier still owns every acceptance. Keep holdout data off this machine.
+
+    python retention.py memory.db routing-v1 epoch01.json epoch02.json > memory.json
+    python portfolio.py policies.db current.json previous.json /trusted/local.pub "$HEAD_DIGEST" \
+      --memory memory.json --changes 4 --budget 512 > decision.json
+
+HEAD_DIGEST is an independently trusted fingerprint of the latest signed packet.
+Use a consistent domain and bucket definition. Use disjoint IDs for current and
+historical observations. Use previous.json from a representative prior epoch.
+Keep memory.db private. It stores up to 256 raw observations per bucket plus
+growing ID hashes for deduplication. Archive each completed training epoch only
+after planning. A new domain needs a new database.
+
+For a donor system add the following optional arguments to the planner command.
+
+    --donor accepted.json /trusted/donor.pub "$DONOR_DIGEST" mapping.json
+
+A mapping such as [[0,8],[2,9]] translates source buckets 0 and 2 to local
+buckets 8 and 9. Review route semantics and success definitions before mapping.
+The donor packet is pinned and verified. Only its route choices are transferred.
+A mapped choice needs independent local evidence. Never use donor outcomes as
+local evidence. No live credentials or production actions are involved.
+
+### Reading the decision
+
+1. The chain check authenticates each policy receipt against an external tip.
+2. Donor translation rejects non-bijective mappings and unaccepted decisions.
+3. Paired replay counts wins and losses on matched observations.
+4. Resource attribution totals token and millisecond savings against the parent.
+5. Tail analysis measures p95 of paired latency differences by bucket.
+6. Mixture monitoring abstains above 0.25 total variation distance.
+7. Gain monitoring vetoes a bucket when observed gain falls by over 20 points.
+8. Confidence screening applies a one-sided Hoeffding margin across 16 flips.
+9. Historical replay rejects even one observed resource or success regression.
+10. Persistent memory keeps bottom-hash samples and high-disagreement examples.
+11. Composition combines supported changes from multiple candidate policies.
+12. A change budget limits how many buckets may switch at once.
+13. The Pareto frontier compares net wins, token savings, time savings and churn.
+14. The next sampling plan allocates an exact integer budget using uncertainty
+    and drift. These are suggested observation counts, not spending authority.
+15. A deterministic report digest binds inputs, alternatives and measured effects.
+
+The planner prioritizes observed net wins, then token and time savings, then
+fewer changes. It assumes independent route outcomes without shared capacity
+effects. The margin is a training heuristic for representative independent pairs,
+not a release guarantee. The memory sample is deliberately biased and excluded
+from drift estimates. The report digest detects changes only against a trusted
+copy. It is not signed by the verifier. The optional planner is not a mandatory
+gate for direct native proposals.
+
+If request is null, gather fresh observations using next_samples. Otherwise
+extract only request and submit it via the signed referee workflow above.
+For example, jq -e '.request // empty' decision.json > request.json exits
+unsuccessfully on abstention. Never submit a stale request after an abstention.
