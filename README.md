@@ -314,3 +314,26 @@ Summary reports net successes per 1000 observations, latest and cumulative,
 plus regression counts and measured compute deltas. Do not interpret saved
 milliseconds as wall-clock speedup or token savings as booked revenue.
 No cloud storage, external accounts or live producers are provisioned here.
+
+## Scorpion read-only bridge
+
+scorpion_shadow.py replays first-parent Git history. A full file manifest
+is the reference for each incremental diff. The reference always reseeds
+the next step. Mismatches suppress trends and fail the job. Median times
+use three alternating trials. Each consecutive 64 revisions forms a local
+benchmark epoch. The latest four complete epochs plus the unfinished tail
+are rebuilt from source history each time. Counts across runs overlap.
+A source revision is a sample, not each timing repeat. No path or source
+text is included in the output. Only Git object metadata is examined.
+
+Velocity is the difference between late and early median savings divided
+by the number of revision intervals between the window centers. At least
+16 transitions are required. Positive means incremental time savings grew
+in this replay. Revision mix, runner noise and tree size confound this metric.
+It does not establish policy improvement, financial returns or live latency.
+No truncated epochs are promoted. The ledger is rebuilt, not a production
+telemetry database. Each workflow also preserves per-run aggregate artifacts.
+
+scorpion_alerts.py uses the MFF historical loader and its canonical message
+renderer to check ticker, side, strike, bid and expiry round trips. This is
+a parser consistency check, not a claim about parsing original messages.
