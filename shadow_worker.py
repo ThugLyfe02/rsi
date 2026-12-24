@@ -15,7 +15,7 @@ from pathlib import Path
 
 from paper_shadow import accounting, initialize, poll_chat, poll_fills, quotes, get
 from scorpion_paper import parser
-from intelligence import reconcile, monitor, evaluate, summarize, economic_checkpoint
+from intelligence import reconcile, monitor, evaluate, summarize, economic_checkpoint, audit_cases
 
 
 def replace(path, data):
@@ -63,6 +63,7 @@ class Worker:
             if self.db.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
                 raise RuntimeError('ledger integrity')
             initialize(self.db,cfg)
+            audit_cases(self.db)
         except BaseException:
             if hasattr(self,'db'):
                 self.db.close()
@@ -75,6 +76,13 @@ class Worker:
             if cfg[kind]:
                 self.jobs[kind]=lambda kind=kind:quotes(self.db,cfg,kind,fetch)
         self.health={k:dict(next_due=0,failures=0,error='starting') for k in self.jobs}
+        self.db.execute('CREATE TABLE IF NOT EXISTS recovery(feed TEXT PRIMARY KEY, failures INTEGER, quarantine INTEGER, retry INTEGER)')
+        for name,failures,quarantine,retry in self.db.execute('SELECT * FROM recovery'):
+            if name in self.health and failures:
+                self.health[name].update(failures=failures,quarantine=bool(quarantine),
+                                         next_due=min(retry,int(time.time())+300))
+            elif name in self.health and quarantine:
+                self.health[name]['quarantine']=True
         self.research={}
         self.last_evaluation=0
         self.last_book=None
@@ -84,7 +92,7 @@ class Worker:
         self.db.close()
         self.lock.close()
 
-    def tick(self,now):
+    def tick(self,now,clock=None):
         changed=False
         for name,job in self.jobs.items():
             h=self.health[name]
@@ -113,6 +121,9 @@ class Worker:
                     except (TypeError,ValueError,AttributeError):
                         wait=max(wait,60)
                 h.update(error=type(exc).__name__,next_due=now+wait)
+            with self.db:
+                self.db.execute('INSERT OR REPLACE INTO recovery VALUES(?,?,?,?)',
+                    (name,h['failures'],int(h['quarantine']),h['next_due']))
         if changed:
             self.last_report=None
         incidents=monitor(self.db,self.health,now)
@@ -126,7 +137,9 @@ class Worker:
                 if not isinstance(journal,dict):
                     raise ValueError('invalid journal')
                 if changed or book!=self.last_book or now-self.last_evaluation>=30:
-                    evaluate(self.db,journal,now)
+                    # Bind to the time after all requests and the book read.
+                    registered=max(now,clock()) if clock else now
+                    evaluate(self.db,journal,registered)
                     self.research=summarize(self.db)
                     self.last_evaluation=now
                 if self.last_report is None or book!=self.last_book:
@@ -168,7 +181,7 @@ def main():
     try:
         notify('READY=1')
         while not stop.is_set():
-            status=worker.tick(int(time.time()))
+            status=worker.tick(int(time.time()),clock=time.time)
             notify('WATCHDOG=1\nSTATUS='+status['state'])
             backup(worker.db,args.state,time.strftime('%Y%m%d',time.gmtime()))
             stop.wait(2)

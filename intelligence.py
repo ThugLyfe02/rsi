@@ -168,6 +168,10 @@ def evaluate(db,book,now):
                 continue
             actual=[f for f in fills[key,spec['strategy'],spec['symbol']]
                     if start<=stamp(f['transaction_time']).timestamp()<=end]
+            # A fill before the first executable quote cannot use a later ask as its benchmark.
+            if any(stamp(f['transaction_time'])<stamp(first['time']) for f in actual):
+                put(db,'scenario',key,dict(status='fill_before_quote',strategy=spec['strategy']))
+                continue
             result=replay(d,first,last,actual)
             if actual:
                 # Split the entry gap using the most recent ask known at each fill.
@@ -185,7 +189,12 @@ def evaluate(db,book,now):
                     result['execution_residual_usd']=str(D(result['entry_price_effect_usd'])-timing)
             result['entry_time']=first['time']
             result['exit_time']=last['time']
-            put(db,'scenario',key,dict(result,status='proxy',evidence=digest([d,first,last,actual])))
+            evidence=dict(plan=d,entry=first,exit=last,fills=actual)
+            if actual and len(matched)==len(actual):
+                evidence['fill_quotes']=[q for _,q in matched]
+            tag=digest(evidence)
+            put(db,'replay_case',tag,evidence)
+            put(db,'scenario',key,dict(result,status='proxy',evidence=tag))
 
 
 def summarize(db,budget=128):
@@ -281,3 +290,19 @@ def verify_economics(db,checkpoint):
     if not head or head!=checkpoint:
         raise ValueError('missing or truncated series')
     return head
+
+
+def audit_cases(db):
+    cases=events(db,'replay_case')
+    verified=0
+    for row in events(db,'scenario').values():
+        if row['status']!='proxy':
+            continue
+        case=cases[row['evidence']]
+        if digest(case)!=row['evidence']:
+            raise ValueError('replay evidence modified')
+        computed=replay(case['plan'],case['entry'],case['exit'],case['fills'])
+        if any(row[k]!=v for k,v in computed.items()):
+            raise ValueError('replay divergence')
+        verified+=1
+    return verified

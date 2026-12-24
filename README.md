@@ -451,3 +451,10 @@ compares signed proposals against local paired training data and historical
 cases, ranks supported candidates, and stores deduplicated assessments.
 It never installs code or promotes a policy. Use the independent verifier
 with fresh holdout data for any proposed change.
+
+0.3.1 persists provider quarantine through worker restarts. It freezes new
+plans after polling, excludes fills preceding the first usable offer, stores
+private evidence for scored scenarios, and recomputes core proxy values on
+startup. If replay validation fails, restore independently verified evidence
+before restarting. This is a new dataset format. Keep earlier experimental
+databases separate. Never delete a production ledger to reset a failed check.

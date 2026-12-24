@@ -42,6 +42,8 @@ class Evidence(unittest.TestCase):
         self.assertEqual(row['alternative_minus_chosen_usd'],'6')
         self.assertEqual(row['chosen_gross_usd'],'0')
         self.assertEqual(row['regime'],'wide')
+        from intelligence import audit_cases
+        self.assertEqual(audit_cases(self.db),1)
         self.assertEqual(sum(summarize(self.db)['research_samples'].values()),128)
         self.plan['action']='take'
         with self.assertRaises(ValueError):
@@ -114,3 +116,24 @@ class Evidence(unittest.TestCase):
         self.db.execute('UPDATE economics SET observed=12')
         with self.assertRaises(ValueError):
             verify_economics(self.db,head)
+
+    def test_early_fill_excluded(self):
+        self.plan['action']='take'
+        evaluate(self.db,self.book,100)
+        self.quote(103,9,10)
+        self.quote(160,12,13)
+        put(self.db,'fill','a',dict(transaction_time=iso(102),symbol='XYZ',qty=2,price=11,
+                                   order_id='o',side='buy'))
+        self.book['orders']['o']=dict(strategy='alpha',signal='4',side='buy',symbol='XYZ')
+        evaluate(self.db,self.book,190)
+        self.assertEqual(events(self.db,'scenario')['4']['status'],'fill_before_quote')
+
+    def test_replay_damage(self):
+        from intelligence import audit_cases
+        evaluate(self.db,self.book,100)
+        self.quote(101,9,10)
+        self.quote(160,12,13)
+        evaluate(self.db,self.book,190)
+        self.db.execute("UPDATE events SET payload='{}' WHERE kind='replay_case'")
+        with self.assertRaises(ValueError):
+            audit_cases(self.db)

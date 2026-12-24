@@ -96,3 +96,24 @@ class Lifecycle(unittest.TestCase):
         result=worker.tick(100)
         self.assertEqual(result['report']['status'],'pending')
         self.assertEqual(result['feeds']['positions']['error'],'ValueError')
+
+    def test_quarantine_survives_restart(self):
+        worker=self.start()
+        for now in (100,110,130):
+            worker.tick(now)
+        worker.close()
+        self.fail=False
+        other=self.start()
+        self.addCleanup(other.close)
+        self.assertEqual(other.tick(170)['feeds']['chat']['error'],'recovering')
+        self.assertEqual(other.tick(185)['report']['status'],'pending')
+        self.assertEqual(other.tick(200)['state'],'polling')
+
+    def test_register_after_polling(self):
+        self.fail=False
+        self.book.write_text(json.dumps(dict(decisions={'4':dict(strategy='v1',symbol='XYZ',
+             action='skip',reason='review',quantity=1,horizon=60)})))
+        worker=self.start()
+        self.addCleanup(worker.close)
+        worker.tick(1800000000,clock=lambda:1800000013.4)
+        self.assertEqual(events(worker.db,'decision')['4']['registered'],1800000013.4)

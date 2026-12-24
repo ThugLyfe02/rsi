@@ -30,7 +30,7 @@ platforms = ["linux-64"]
 libc = "2.39"
 
 [dependencies]
-rsi-shadow = "==0.3.0"
+rsi-shadow = "==0.3.1"
 ''')
         subprocess.run(['pixi','install'],cwd=root,check=True,timeout=600)
         prefix = root/'.pixi/envs/default'
