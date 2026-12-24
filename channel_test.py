@@ -26,6 +26,9 @@ name = "test-rsi"
 channels = ["{uri}", "conda-forge"]
 platforms = ["linux-64"]
 
+[system-requirements]
+libc = "2.39"
+
 [dependencies]
 rsi-shadow = "==0.2.0"
 ''')

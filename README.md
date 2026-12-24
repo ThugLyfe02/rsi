@@ -133,9 +133,9 @@ The independent runner, pinned keys and release review remain necessary.
 
 CI uses the committed host workspace lock and uploads it for review.
 Both workspaces use locked dependencies. Review lock changes before
-local staging with python3 package.py. The noarch package contains the demo
-controller, monitor, bridge and guest. The native host, worker, verifier and
-Redis client remain external. Use separate offline release keys. Review build
+local staging with python3 package.py. The Linux x86-64 package contains the planner, native optimizer,
+Wasmtime host, guest, benchmark, federation and stream clients. The isolated verifier
+remains external. Use separate offline release keys. Review build
 provenance and tests first. Signing attests only file identity and revision.
 
     python3 release.py sign "$ARTIFACT" "$REVISION" /secure/release.key artifact.json
@@ -240,3 +240,77 @@ If request is null, gather fresh observations using next_samples. Otherwise
 extract only request and submit it via the signed referee workflow above.
 For example, jq -e '.request // empty' decision.json > request.json exits
 unsuccessfully on abstention. Never submit a stale request after an abstention.
+
+## Private longitudinal benchmark (0.2.0)
+
+The code and fixtures in this repository are public. Keep every real input,
+database, registry, key and report on private storage outside the checkout.
+Run the installed commands from "$CONDA_PREFIX/share/rsi" on Linux x86-64
+with glibc 2.39 or newer. The package includes the Rust engine and Wasmtime
+host. CI runs Python in isolated mode outside the checkout and exercises both.
+The signed verifier and its key stay on a separate system.
+
+### Node lifecycle
+
+Assign each installation a pseudonymous system ID, a frozen contract ID and
+a separate benchmark key. A contract defines task success, time units,
+timeouts, primary/secondary implementations and the bucket mapping. Rotate
+the contract and start a new namespace if any of these change. Score both
+routes on the same input without production side effects. Count timeouts as
+failures and include their cost. Exclude secrets, personal identifiers and
+raw task payloads. System examples include parser equivalence on replayed
+paper signals, document field extraction on synthetic forms and routing on
+mock service requests. Never pool incompatible outcomes into one score.
+
+    umask 077
+    python benchmark.py /private/node.db watch /private/epochs node_a routing_v1
+    python federation.py publish /private/node.db /private/outbox /keys/node_a.raw --watch
+
+Run these as separate supervised processes. Start publication after the first
+epoch commits. Use a dedicated raw 32-byte Ed25519 private key, separate from
+release and policy keys. Stage each disjoint training file in the same private
+filesystem then atomically rename it to 1.json, 2.json and so on. Each file
+contains 64–100000 standard paired rows. The telemetry.py and live.py snapshot
+commands above can produce these files. Never reuse a snapshot or feed sealed
+verifier data to a benchmark. Stop and investigate rejected input. The process
+resumes at the last committed epoch after correction. Store a protected backup
+of SQLite and an external copy of the signed head to detect whole-database rollback.
+
+Epoch one initializes memory. Epoch two plans from a representative reference
+and current data. Later epochs evaluate the *previous* proposal before learning.
+The interval assumes independent representative observations and spends
+0.05 across epochs within one node. Correlation or adaptive data selection can
+invalidate it. The benchmark searches all single-bucket flips via the portfolio
+planner. A qualifying challenger changes only a simulation. Regressing buckets
+in the simulated champion revert to the fixed primary baseline. No results
+write to native policy history or replace the independent holdout gate.
+The local baseline field always scores the incoming champion before repair.
+The latest raw epoch, bounded case memory, ID hashes and report history persist.
+ID hashes and reports grow with usage. Budget storage accordingly.
+
+Add --donor PACKET PUBLIC DIGEST MAP to watch using the signed policy format
+above. The donor-only proposal is frozen in parallel for the following epoch.
+Inspect transfer.versus_parent and transfer.versus_local separately. A donor
+beating the incumbent may still lose to local search. It never auto-activates.
+
+### Private exchange
+
+Use an access-controlled replication channel to mirror only the outbox into
+the hub's inbox. Give each producer write access only to its own directory.
+Configure the collector with a trusted registry such as:
+
+    {"node_a":{"public":"/keys/node_a.pub","contract":"routing_v1"}}
+
+    python federation.py sync /private/hub.db /private/inbox /keys/registry.json --watch
+    python benchmark.py /private/hub.db summary
+
+The hub accepts consecutive signed packets and advances independent cursors.
+A malformed stream is blocked at that epoch while other systems continue.
+Repair the offending file from the source archive. The next poll resumes.
+Each source exports aggregate paired outcomes, resource deltas, pseudonymous
+labels and chain commitments only. These aggregates are sensitive and are
+not differentially private. Signatures attest origin, not measurement truth.
+Summary reports net successes per 1000 observations, latest and cumulative,
+plus regression counts and measured compute deltas. Do not interpret saved
+milliseconds as wall-clock speedup or token savings as booked revenue.
+No cloud storage, external accounts or live producers are provisioned here.

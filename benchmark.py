@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from factory import validate
-from portfolio import effect, mask, plan, groups
+from portfolio import effect, mask, plan, groups, remap
 from retention import priority
 from trust import authenticate, fingerprint, seal
 
@@ -46,9 +46,8 @@ def ingest(db, system, contract, epoch, rows, initial=0, donor=None):
     ids = validate(rows)
     if len(rows)<64:
         raise ValueError('minimum batch 64')
-    if donor is not None:
-        mask(donor)
-    identity = fingerprint([system,contract,epoch,rows,initial,donor])
+    donor_id = None if donor is None else [donor[2],donor[3]]
+    identity = fingerprint([system,contract,epoch,rows,initial,donor_id])
     with db:
         db.execute('BEGIN IMMEDIATE')
         db.execute('CREATE TABLE IF NOT EXISTS seen(id TEXT PRIMARY KEY)')
@@ -86,18 +85,29 @@ def ingest(db, system, contract, epoch, rows, initial=0, donor=None):
             if bucket and effect(bucket,initial,champion)['regressions']:
                 champion ^= (champion^initial)&(1<<i)
                 repaired.append(i)
+        # Evaluate the prior donor-only plan separately from the local search.
+        transfer = None
+        if last.get('donor_plan') is not None:
+            transferred = last['donor_plan']
+            transfer = dict(source=last['donor_id'],policy=transferred,
+                            versus_parent=effect(rows,parent,transferred),
+                            versus_local=effect(rows,challenger,transferred))
         proposals = [champion^65535]
+        donor_plan = None
         if donor is not None:
-            proposals.append(donor)
+            translated = remap(*donor,champion)
+            if state:
+                donor_plan = plan(rows,last['previous'],champion,[translated],
+                                  memory=historic)['candidate']
         # The independent prior epoch supplies mixture and gain baselines.
         decision = plan(rows,last['previous'],champion,proposals,memory=historic) if state else None
         candidate = decision['candidate'] if decision else champion
         updated = dict(system=system,contract=contract,initial=initial,champion=champion,
-                       next=candidate,memory=sample(historic+rows),previous=rows)
+                       next=candidate,donor_plan=donor_plan,donor_id=donor_id,memory=sample(historic+rows),previous=rows)
         # Measure champion BEFORE this epoch's repair/selection against the frozen baseline.
         baseline = effect(rows,initial,parent)
         report = dict(system=system,contract=contract,epoch=epoch,previous=last['head'],
-                      input_digest=identity,state=fingerprint(updated),parent=parent,
+                      input_digest=identity,transfer=transfer,state=fingerprint(updated),parent=parent,
                       challenger=challenger,observed=observed,interval=ci,accepted=accepted,
                       repaired=repaired,champion=champion,baseline=baseline,
                       next=candidate,reason=decision['reason'] if decision else 'warmup',
@@ -167,14 +177,14 @@ def summary(db):
     return result
 
 
-def tick(db, folder, system, contract):
+def tick(db, folder, system, contract, donor=None):
     next_epoch = 1
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='rounds'").fetchone():
         next_epoch += db.execute('SELECT count(*) FROM rounds').fetchone()[0]
     path = Path(folder)/f'{next_epoch}.json'
     if not path.exists():
         return None
-    return ingest(db,system,contract,next_epoch,json.loads(path.read_bytes()))
+    return ingest(db,system,contract,next_epoch,json.loads(path.read_bytes()),donor=donor)
 
 
 if __name__ == '__main__':
@@ -182,12 +192,17 @@ if __name__ == '__main__':
     parser.add_argument('database')
     parser.add_argument('action',choices=['watch','export','collect','summary'])
     parser.add_argument('args',nargs='*')
+    parser.add_argument('--donor',nargs=4)
     opts = parser.parse_args()
     conn = sqlite3.connect(opts.database)
     if opts.action=='watch':
         folder,system,contract = opts.args
+        donor = None
+        if opts.donor:
+            file,key,digest,mapping = opts.donor
+            donor = (json.loads(Path(file).read_bytes()),key,digest,json.loads(Path(mapping).read_bytes()))
         while True:
-            result = tick(conn,folder,system,contract)
+            result = tick(conn,folder,system,contract,donor)
             if result is None:
                 time.sleep(5)
             else:
