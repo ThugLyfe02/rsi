@@ -346,3 +346,46 @@ three distinct days are necessary. Count distinct source heads separately.
 Repeated workloads are timing measurements, not additional independent
 alerts or evidence of trading improvements. Retention depends on GitHub
 Actions artifact availability. Restore missing history before resuming.
+
+## Private Scorpion observation (0.2.1)
+
+The package now includes paper_shadow.py and scorpion_paper.py. Run on an
+operator-owned private Linux service with an approved MFF checkout. Keep the
+database and configuration outside source control. No secret-bearing jobs
+belong in public CI. The worker uses GET requests only. No trading or Discord
+write interface exists. This version polls snapshots, not every exchange tick.
+
+    python scorpion_paper.py observe /trusted/scorpion-mff-stack /private/config.json /private/ledger.db /private/book.json --watch
+
+Provide APCA_API_KEY_ID and APCA_API_SECRET_KEY for a dedicated Alpaca paper
+account and SCORPION_DISCORD_BOT_TOKEN for an authorized bot with channel read,
+message history and content access. Use an operator-managed secret store.
+SIP and OPRA subscriptions are required for their respective watchlists.
+Use the verified Options King channel ID and authorized author ID as strings.
+The starting message cursor must precede the first relevant entry. Only entry
+metadata is retained. Exits are linked to the original signal via the book.
+Edits, embeds, deletion tracking and other channels are outside this adapter.
+
+    {"account":"PAPER_ACCOUNT_ID","channel":"CHANNEL_ID","author":"AUTHOR_ID","after_message":"PRIOR_MESSAGE_ID","start":"2026-12-01T00:00:00Z","stocks":["SPY"],"options":[]}
+
+Supply an independent strategy order journal. For example, a stock fill uses:
+
+    {"flat_at_start":false,"complete":false,"orders":{"BROKER_ORDER_ID":{"signal":"ENTRY_MESSAGE_ID","strategy":"variant_v1","side":"buy","symbol":"SPY","underlying":"SPY","multiplier":1}},"fees_by_activity":{"FILL_ACTIVITY_ID":"0.00"}}
+
+Only set the two flags true after reconciling the full paper history, including
+fees, corrections and starting inventory. Atomically replace book.json to
+update mappings. Use different strategy IDs for different policy versions.
+Options require standard 100-share contracts and the exact OCC symbol per
+broker order. Check expiry and contract adjustments independently. The worker
+checks underlying, strike and right. It cannot infer order ownership. Exclude
+short selling, assignment, exercise, corporate actions, transfers and other
+non-fill changes. Stop and reconcile before reporting if any occur.
+A partial page, missing mapping or missing basis suppresses affected results.
+Missing fees suppress the strategy's net P&L. Only realized USD results are
+shown. Open positions are not marked to market. The per-day slope describes
+realized P&L on exit dates only. It is not risk-adjusted or causal.
+Midpoint cost uses only quotes timestamped at or before the fill within five
+seconds. Check coverage separately. No interpolation or delayed substitution.
+During closed markets stale quote warnings are expected. The process retries
+with backoff and commits each page with its cursor. Protect private logs and
+retain a backup. Repeated provider errors require operator review.
