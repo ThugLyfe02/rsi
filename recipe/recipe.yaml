@@ -1,0 +1,16 @@
+package:
+  name: rsi-shadow
+  version: "0.1.0"
+build:
+  number: 0
+  noarch: generic
+  script:
+    - mkdir -p "$PREFIX/share/rsi"
+    - cp "$RECIPE_DIR/../factory.py" "$RECIPE_DIR/../bridge.py" "$PREFIX/share/rsi/"
+    - cp "$RECIPE_DIR/../target/wasm32-wasip2/release/router.wasm" "$PREFIX/share/rsi/"
+requirements:
+  run:
+    - python >=3.11,<3.14
+tests:
+  - script:
+      - python "$PREFIX/share/rsi/factory.py" :memory: demo
