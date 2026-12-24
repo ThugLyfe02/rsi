@@ -30,14 +30,14 @@ platforms = ["linux-64"]
 libc = "2.39"
 
 [dependencies]
-rsi-shadow = "==0.2.1"
+rsi-shadow = "==0.2.2"
 ''')
         subprocess.run(['pixi','install'],cwd=root,check=True,timeout=600)
         prefix = root/'.pixi/envs/default'
         installed = prefix/'share/rsi'
         subprocess.run([prefix/"bin/python","-I","-c",Path("installed_check.py").read_text()],cwd=root,check=True,timeout=60)
         for path in [Path('factory.py'),Path('bridge.py'),Path('monitor.py'),
-                     Path('paper_shadow.py'),Path('scorpion_paper.py'),Path('portfolio.py'),Path('benchmark.py'),Path('native.py')]:
+                     Path('shadow_worker.py'),Path('paper_shadow.py'),Path('scorpion_paper.py'),Path('portfolio.py'),Path('benchmark.py'),Path('native.py')]:
             if path.read_bytes() != (installed/path.name).read_bytes():
                 raise ValueError('installed content mismatch')
         subprocess.run([prefix/'bin/python',installed/'factory.py',':memory:','demo'],

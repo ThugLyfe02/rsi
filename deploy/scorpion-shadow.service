@@ -1,0 +1,38 @@
+[Unit]
+Description=Private Scorpion shadow observer
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=scorpion-shadow
+Group=scorpion-shadow
+StateDirectory=scorpion-shadow
+StateDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/var/lib/scorpion-shadow
+LoadCredential=APCA_API_KEY_ID:/etc/scorpion-shadow/APCA_API_KEY_ID
+LoadCredential=APCA_API_SECRET_KEY:/etc/scorpion-shadow/APCA_API_SECRET_KEY
+LoadCredential=SCORPION_DISCORD_BOT_TOKEN:/etc/scorpion-shadow/SCORPION_DISCORD_BOT_TOKEN
+ExecStart=/usr/bin/python3 -B -E -s /opt/scorpion/current/shadow_worker.py /opt/scorpion/current/mff /etc/scorpion-shadow/config.json /etc/scorpion-shadow/book.json /var/lib/scorpion-shadow
+Restart=always
+RestartSec=15s
+WatchdogSec=180s
+TimeoutStopSec=75s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LockPersonality=true
+MemoryMax=768M
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

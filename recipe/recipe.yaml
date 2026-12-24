@@ -1,6 +1,6 @@
 package:
   name: rsi-shadow
-  version: "0.2.1"
+  version: "0.2.2"
 build:
   number: 0
   script:
@@ -9,7 +9,7 @@ build:
       cd "$RECIPE_DIR/.."
       out="$PREFIX/share/rsi"
       mkdir -p "$out/engine/target/release" "$out/target/debug" "$out/target/wasm32-wasip2/release"
-      cp paper_shadow.py scorpion_paper.py factory.py bridge.py monitor.py native.py portfolio.py retention.py trust.py benchmark.py federation.py live.py telemetry.py "$out/"
+      cp shadow_worker.py paper_shadow.py scorpion_paper.py factory.py bridge.py monitor.py native.py portfolio.py retention.py trust.py benchmark.py federation.py live.py telemetry.py "$out/"
       cp engine/target/release/rsi-evolve "$out/engine/target/release/"
       cp target/debug/rsi-host "$out/target/debug/"
       cp target/wasm32-wasip2/release/router.wasm "$out/target/wasm32-wasip2/release/"

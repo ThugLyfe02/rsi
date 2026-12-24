@@ -3,6 +3,25 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage private worker and test service under dedicated user
+        run: |
+          set -euo pipefail
+          bash -n deploy/install.sh
+          sudo mkdir /opt/rsi-test
+          sudo chown "$(id -u):$(id -g)" /opt/rsi-test
+          git clone --no-local "$GITHUB_WORKSPACE" /opt/rsi-test
+          sudo chown -R root:root /opt/rsi-test
+          sudo bash /opt/rsi-test/deploy/install.sh "$GITHUB_SHA"
+          sudo systemd-analyze verify /etc/systemd/system/scorpion-shadow.service
+          sudo -u scorpion-shadow /usr/bin/python3 -I -B /opt/rsi-test/deploy/qualify.py
+          test "$(systemctl is-active scorpion-shadow || true)" = inactive
   replay:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -55,7 +74,7 @@ jobs:
           path: channel/linux-64/*.conda
           if-no-files-found: error
   provenance:
-    needs: [replay, component]
+    needs: [replay, component, worker]
     if: github.repository == 'ThugLyfe02/rsi' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10

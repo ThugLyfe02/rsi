@@ -1,0 +1,72 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from paper_shadow import CHAT, PAPER, events
+from shadow_worker import Worker, backup
+
+
+class Lifecycle(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder=Path(temp.name)
+        self.book=self.folder/'book.json'
+        self.book.write_text('{}')
+        self.cfg=dict(account='paper',channel='1',author='2',after_message='3',
+                      start='2026-01-01T00:00:00Z',stocks=[],options=[])
+        self.fail=True
+
+    def fetch(self,url,params):
+        if url.startswith(CHAT):
+            if self.fail:
+                raise TimeoutError('private message')
+            if params['after']=='3':
+                return [dict(id='4',channel_id='1',author={'id':'2'},timestamp=self.cfg['start'],content='private message')]
+            return []
+        if url==PAPER+'account':
+            return {'id':'paper'}
+        if url==PAPER+'account/activities/FILL':
+            return []
+        raise AssertionError(url)
+
+    def start(self):
+        return Worker(self.folder,self.cfg,lambda _:dict(ticker='XYZ'),self.book,self.fetch)
+
+    def test_retry_isolated_and_resume(self):
+        w=self.start()
+        try:
+            with self.assertRaises(BlockingIOError):
+                self.start()
+            out=w.tick(100)
+            self.assertEqual(out['state'],'degraded')
+            self.assertEqual(out['feeds']['fills']['last_ok'],100)
+            self.assertNotIn('private message',json.dumps(out))
+            self.fail=False
+            self.assertEqual(w.tick(105)['state'],'degraded')
+            self.assertEqual(w.tick(111)['state'],'polling')
+            self.assertEqual(w.tick(116)['feeds']['fills']['last_ok'],116)
+            self.assertEqual(len(events(w.db,'signal')),1)
+            for day in range(1,10):
+                backup(w.db,self.folder,f'202601{day:02d}')
+            self.assertEqual(len(list(self.folder.glob('ledger-*.sqlite'))),7)
+            db=sqlite3.connect(self.folder/'ledger-20260109.sqlite')
+            self.assertEqual(events(w.db,'signal'),events(db,'signal'))
+            db.close()
+        finally:
+            w.close()
+        recovered=self.start()
+        self.addCleanup(recovered.close)
+        recovered.tick(201)
+        self.assertEqual(len(events(recovered.db,'signal')),1)
+
+    def test_bad_journal(self):
+        self.fail=False
+        w=self.start()
+        self.addCleanup(w.close)
+        self.book.write_text('broken')
+        self.assertEqual(w.tick(1)['report']['status'],'journal_invalid')
+        self.book.write_text('{}')
+        self.assertEqual(w.tick(2)['report']['status'],'no_fills')
