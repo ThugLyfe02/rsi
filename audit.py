@@ -8,7 +8,7 @@ def audit(source):
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import,ast.ImportFrom)):
             names = [node.module] if isinstance(node,ast.ImportFrom) else [a.name for a in node.names]
-            if any(name not in {'argparse','json','math','sqlite3','pathlib','trust'} for name in names):
+            if any(name not in {'argparse','json','math','sqlite3','pathlib','trust','isolation'} for name in names):
                 raise ValueError('unexpected verifier dependency')
         if isinstance(node, ast.Assert) and isinstance(node.test, ast.Constant):
             raise ValueError('constant assertion')

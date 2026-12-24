@@ -71,9 +71,17 @@ def adjudicate(db, request, train, hidden, signer):
 
 
 if __name__ == '__main__':
+    from isolation import confine
+    confine()
     parser = argparse.ArgumentParser()
     for arg in ('database','request','train','hold','key'):
         parser.add_argument(arg)
     args = parser.parse_args()
-    data = [json.loads(Path(path).read_bytes()) for path in (args.request,args.train,args.hold)]
+    data = []
+    for path, limit in zip((args.request,args.train,args.hold),(4096,32 << 20,32 << 20)):
+        with Path(path).open("rb") as stream:
+            raw = stream.read(limit+1)
+        if len(raw) > limit:
+            raise ValueError("input limit")
+        data.append(json.loads(raw))
     print(json.dumps(adjudicate(sqlite3.connect(args.database),*data,args.key)))

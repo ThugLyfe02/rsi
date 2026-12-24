@@ -49,3 +49,45 @@ jobs:
           run-install: false
       - run: pixi exec --spec rattler-build -- rattler-build build --recipe recipe/recipe.yaml --output-dir channel
       - run: python channel_test.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: checked-package
+          path: channel/noarch/*.conda
+          if-no-files-found: error
+  provenance:
+    needs: [replay, component]
+    if: github.repository == 'ThugLyfe02/rsi' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: checked-package
+          path: checked
+      - uses: sigstore/cosign-installer@d58896d6a1865668819e1d91763c7751a165e159
+      - name: Sign exact package and revision, then verify both identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd checked
+          files=(*.conda)
+          test "${#files[@]}" = 1
+          test -f "${files[0]}"
+          sha256sum -- "${files[0]}" > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > REVISION
+          sha256sum REVISION >> SHA256SUMS
+          for f in "${files[0]}" SHA256SUMS; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+            cosign verify-blob --bundle "$f.sigstore.json" \
+              --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$f"
+          done
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: verified-sigstore-package
+          path: checked/
+          if-no-files-found: error

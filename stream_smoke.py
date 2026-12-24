@@ -20,6 +20,14 @@ def smoke():
         db = sqlite3.connect(path)
         evolve(db,demo('train',255),demo('hold',255))
         db.close()
+        from live import step
+        from telemetry import snapshot
+        obs = sqlite3.connect(":memory:")
+        for route in ("primary","secondary"):
+            client.xadd("rsi:training", {"json":json.dumps(dict(id="x",bucket=1,route=route,success=1,tokens=4,ms=3))})
+        if step(client,obs,"rsi:training") != 2 or snapshot(obs) != [["x",1,1,4,3,1,4,3]]:
+            raise RuntimeError("training ingestion")
+        obs.close()
         env = dict(os.environ,REDIS_URL=url,RSI_DB=str(path))
         worker = subprocess.Popen([sys.executable,'bridge.py'],env=env)
         try:
