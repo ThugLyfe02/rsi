@@ -70,7 +70,7 @@ named json containing, for example:
 AnomalyEvent uses the same shape. Replayed IDs return the original decision.
 Consume ActionResult by ID with downstream deduplication. Run one consumer
 per cursor and retain the stream until processed. A component failure pauses
-progress and retries. Restart on connection failures. readiness(db,generation)
+progress and retries. The consumer reconnects on transport failures. readiness(db,generation)
 requires 10,000 unique decisions and at least 99.99% observed route agreement.
 It never activates a policy. Agreement measures routing parity only. A useful
 change may intentionally disagree and needs separate outcome review.
@@ -131,8 +131,8 @@ arithmetic bounds and rejection model. They do not establish implementation
 equivalence. python3 audit.py checks a narrow set of Python AST patterns.
 The independent runner, pinned keys and release review remain necessary.
 
-CI resolves the host workspace lock each run and uploads it for review.
-Only the dependency-free engine lock is committed. Review a host lock before
+CI uses the committed host workspace lock and uploads it for review.
+Both workspaces use locked dependencies. Review lock changes before
 local staging with python3 package.py. The noarch package contains the demo
 controller, monitor, bridge and guest. The native host, worker, verifier and
 Redis client remain external. Use separate offline release keys. Review build
@@ -144,3 +144,40 @@ provenance and tests first. Signing attests only file identity and revision.
 Pin the expected revision externally and protect verified bytes until use.
 CI exercises ephemeral signatures and Pixi resolution in a local test channel.
 Production publication, Sigstore integration and automatic rollout are disabled.
+
+## Live training stream and verifier isolation
+
+Use a fresh per-epoch stream namespace (dedicated Redis database) and SQLite
+file. Set REDIS_URL for a scoped read-only consumer. Publish one JSONL-format
+observation per Redis entry in the json field on rsi:training. Run
+`python live.py listen epoch.db`. Export via
+`python live.py snapshot epoch.db > train.json`. Export once per epoch.
+Only complete pairs are included. Duplicate events are idempotent and the
+first valid value is retained on conflict. Inspect the quarantine table
+before evaluation. A snapshot above 100,000 pairs fails. Neither Redis
+credentials nor a real production data source are provisioned by CI.
+
+The Linux referee CLI requires libseccomp.so.2. It applies process resource
+limits, closes extra descriptors and denies networking and process creation
+before reading evaluation inputs. Use a dedicated single-threaded account
+with restricted filesystem access. The Python library entry point alone
+does not install a sandbox. This filter does not isolate filesystem paths.
+
+## Sigstore evidence
+
+Main-branch verification runs a separate, checkout-free signing job after
+both build jobs pass. Its short-lived GitHub identity signs the package and
+checksum list with Cosign. No package is deployed. Download the
+verified-sigstore-package artifact into a clean directory. Supply the expected
+commit independently in EXPECTED_SHA and run the following from that directory.
+
+```bash
+set -euo pipefail
+for f in *.conda SHA256SUMS; do
+  cosign verify-blob --bundle "$f.sigstore.json" \
+    --certificate-identity 'https://github.com/ThugLyfe02/rsi/.github/workflows/check.yml@refs/heads/main' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com "$f"
+done
+sha256sum --check SHA256SUMS
+test "$(cat REVISION)" = "${EXPECTED_SHA:?}"
+```

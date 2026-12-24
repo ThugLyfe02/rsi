@@ -60,6 +60,16 @@ def readiness(db, generation):
     return count >= 10000 and matches * 10000 >= count * 9999
 
 
+def supervise(worker, transient, sleep=time.sleep):
+    delay = 1
+    while True:
+        try:
+            return worker()
+        except transient:
+            sleep(delay)
+            delay = min(60,delay*2)
+
+
 def consume(client, db):
     cursor = client.get('rsi:cursor') or '0-0'
     failures = 0
@@ -88,5 +98,7 @@ def consume(client, db):
 if __name__ == '__main__':
     import redis
     path = Path(os.environ['RSI_DB']).resolve(strict=True)
-    consume(redis.Redis.from_url(os.environ['REDIS_URL'],socket_timeout=10,
-                                 socket_connect_timeout=3), sqlite3.connect(path))
+    client = redis.Redis.from_url(os.environ['REDIS_URL'],socket_timeout=10,
+                                  socket_connect_timeout=3)
+    db = sqlite3.connect(path)
+    supervise(lambda: consume(client,db), (redis.ConnectionError,redis.TimeoutError))

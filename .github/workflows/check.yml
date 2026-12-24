@@ -33,7 +33,6 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: rustup target add wasm32-wasip2
-      - run: cargo generate-lockfile
       - run: cargo build --locked -p router --target wasm32-wasip2 --release
       - run: cargo clippy --locked -p rsi-host --all-targets -- -D warnings
       - run: cargo test --locked -p rsi-host
