@@ -143,11 +143,19 @@ def quotes(db,cfg,kind,fetch=get):
     path,feed = ('v2/stocks','sip') if kind=='stocks' else ('v1beta1/options','opra')
     data = fetch(DATA+path+'/quotes/latest',dict(symbols=','.join(symbols),feed=feed))['quotes']
     now = dt.datetime.now(dt.timezone.utc)
+    db.execute('''CREATE TABLE IF NOT EXISTS tape(
+        symbol TEXT, received INTEGER, source TEXT, bid TEXT, ask TEXT,
+        bs INTEGER, offers INTEGER, feed TEXT, PRIMARY KEY(symbol,received,source)) WITHOUT ROWID''')
     with db:
         for symbol in symbols:
             q=data[symbol]
             if number(q['bp'])>number(q['ap']) or not -2<=(now-stamp(q['t'])).total_seconds()<=60:
                 raise ValueError('crossed or stale market')
+            sizes = [q.get(k) for k in ('bs','as')]
+            if any(x is not None and (type(x) is not int or not 0 <= x <= 10**9) for x in sizes):
+                raise ValueError('invalid displayed size')
+            db.execute('INSERT INTO tape VALUES(?,?,?,?,?,?,?,?)',
+                       (symbol,round(now.timestamp()*1000000),q['t'],str(q['bp']),str(q['ap']),*sizes,feed))
             put(db,'quote',symbol+'@'+q['t'],dict(symbol=symbol,feed=feed,
                                                   time=q['t'],bid=q['bp'],ask=q['ap']))
     return len(symbols)

@@ -458,3 +458,60 @@ private evidence for scored scenarios, and recomputes core proxy values on
 startup. If replay validation fails, restore independently verified evidence
 before restarting. This is a new dataset format. Keep earlier experimental
 databases separate. Never delete a production ledger to reset a failed check.
+
+## Private replay and challenger tournaments in 0.4.0
+
+Run `python arena.py journal.sqlite config.json` on a private journal snapshot with
+the worker's events and tape tables. The reader takes a single SQLite snapshot.
+Keep the journal, reports and keys outside Git and CI. Use separate OS users,
+private directories and a read-only mount for the journal. Collection adds a
+size and receipt record per observed poll. Plan storage and rotate snapshots
+before disk exhaustion. There is no retroactive reconstruction of missing depth.
+
+Example research config with illustrative assumptions only. Verify size units
+for the actual feeds before interpreting simulated amounts.
+
+```json
+{
+  "strategy":"A", "start":1767225600, "split":1769904000, "end":1772323200,
+  "model":{"sip_size_unit":1,"opra_size_unit":1,"latency_ms":100,
+           "fee_micros":10000,"slippage_bps":10}
+}
+```
+
+Intervals are half-open UTC epoch seconds. For each frozen decision we use the first
+sample with exchange and receipt clocks after modeled arrival, within 15 seconds,
+at most five seconds old. Long-only gross uses ask to bid. Fees are micros of USD
+per unit per side. Partial entry is allowed. Insufficient exit depth, unknown size,
+missing quotes and fold spillover are counted outside scored cases. No extrapolation
+to full depth, portfolio returns, queue priority or actual fill probability.
+Identical decision evidence fails closed. The sampled tape is not tick history.
+
+The default run derives at most 32 spread-cap repairs from train losses and
+compares them to the original take/skip choices on a later interval. Only
+abstention is possible. The cap uses rounded-up spread basis points at entry.
+Each fold requires 90% coverage, five UTC days, three changed decisions,
+more winning than losing days and positive improvement excluding the strongest
+day. These are screening rules, not statistical significance. Store the
+proposal and its rollback with the immutable training snapshot. No auto-deploy.
+
+* To sign, set key to a private Ed25519 key file (raw 32 bytes). For export,
+  set export to an object containing the signed proposal, its pinned public
+  key path as public, and source name. Share only the resulting policy envelope.
+  On the recipient add donors keyed by source with enabled true, packet,
+  pinned public key path as public, and pin equal to trust.fingerprint of the
+  approved packet body. A donor needs local evidence and must beat eligible
+  local repairs on validation net and best-day-excluded gain to displace them.
+* To allocate research cents set budget and receipts keyed by experiment.
+  Each receipt needs measured cents per trial, limit, and a validation score
+  from the board. Only trusted operator receipts belong here. Allocation
+  discounts repeated trials and returns unused cents. It cannot spend money.
+* Custodian only, use a physically separate later journal inaccessible to
+  researchers. With the same strategy/model and new start/end, use pin_only
+  true once to commit the partition digest independently. For verification
+  remove pin_only and set custody to an object containing pin, signed envelope
+  as proposal, operator-pinned public key path as public, and persistent SQLite
+  path as ledger. Keep that file writable only by the custodian. Reuse of the
+  same pin fails. The verdict omits individual outcomes. Restrict configs and
+  process access externally. Changing partitions or resetting the ledger defeats
+  the one-use protocol. No hosted custody service is provisioned by this CLI.
