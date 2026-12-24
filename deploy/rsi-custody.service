@@ -1,0 +1,31 @@
+[Unit]
+Description=Adjudicate a pinned private holdout once
+ConditionPathExists=/etc/rsi-custody/config.json
+ConditionPathExists=/etc/rsi-custody/signing-key
+
+[Service]
+Type=oneshot
+User=rsi-custody
+Group=rsi-custody
+UMask=0077
+StateDirectory=rsi-custody
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/rsi-custody
+LoadCredential=signing-key:/etc/rsi-custody/signing-key
+ExecStart=/usr/bin/python3 -B -E -s /opt/rsi-custody/current/campaign.py custody /etc/rsi-custody/config.json
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=1G
+TasksMax=8
+LimitCORE=0
+TimeoutStartSec=600

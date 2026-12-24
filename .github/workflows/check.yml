@@ -14,6 +14,8 @@ jobs:
         run: |
           set -euo pipefail
           bash -n deploy/install.sh
+          bash -n deploy/stage-research.sh
+          sudo systemd-analyze verify deploy/rsi-custody.service deploy/rsi-canary.service deploy/rsi-canary.timer
           sudo mkdir /opt/rsi-test
           sudo chown "$(id -u):$(id -g)" /opt/rsi-test
           git clone --no-local "$GITHUB_WORKSPACE" /opt/rsi-test
@@ -34,6 +36,7 @@ jobs:
       - run: cargo test --manifest-path engine/Cargo.toml --offline --locked
       - run: cargo build --manifest-path engine/Cargo.toml --release --offline --locked
       - run: sudo apt-get update && sudo apt-get install -y libz3-4
+      - run: test -x engine/target/release/depth
       - run: python proofs.py
       - run: python audit.py && python -m unittest -v
   component:

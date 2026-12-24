@@ -1,0 +1,30 @@
+[Unit]
+Description=Observe completed paired shadow outcomes
+After=scorpion-shadow.service
+ConditionPathExists=/etc/rsi-canary/config.json
+
+[Service]
+Type=oneshot
+User=scorpion-shadow
+Group=scorpion-shadow
+UMask=0077
+StateDirectory=rsi-canary
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/rsi-canary
+ExecStart=/usr/bin/python3 -B -E -s /opt/rsi-canary/current/campaign.py tick /etc/rsi-canary/config.json
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/scorpion-shadow
+InaccessiblePaths=-/etc/scorpion-shadow
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=768M
+LimitCORE=0
+TimeoutStartSec=90

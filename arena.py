@@ -68,7 +68,11 @@ def snapshot(db, model, begin, until, strategy):
     if begin >= until:
         raise ValueError('interval')
     rows, counts = [], Counter()
-    for raw, in db.execute("SELECT payload FROM events WHERE kind='decision' ORDER BY id"):
+    for raw, in db.execute(
+            """SELECT payload FROM events WHERE kind='decision'
+               AND json_extract(payload,'$.registered') >= ?
+               AND json_extract(payload,'$.registered') < ?
+               ORDER BY id""", (begin,until)):
         decision = json.loads(raw)
         if decision['plan']['strategy'] != strategy or not begin <= decision['registered'] < until:
             continue

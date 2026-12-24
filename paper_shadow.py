@@ -60,6 +60,8 @@ def number(value, allow_zero=False):
 def initialize(db, cfg):
     db.executescript("""
     CREATE TABLE IF NOT EXISTS events(kind TEXT, id TEXT, payload TEXT, PRIMARY KEY(kind,id));
+    CREATE INDEX IF NOT EXISTS decision_range ON events(json_extract(payload,'$.registered'))
+        WHERE kind='decision';
     CREATE TABLE IF NOT EXISTS cursors(kind TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE IF NOT EXISTS health(kind TEXT PRIMARY KEY, seen INTEGER, error TEXT);
     """)
