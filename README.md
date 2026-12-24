@@ -75,12 +75,72 @@ requires 10,000 unique decisions and at least 99.99% observed route agreement.
 It never activates a policy. Agreement measures routing parity only. A useful
 change may intentionally disagree and needs separate outcome review.
 
-## Release boundary
+## Native signed shadow lane
 
-After generating and reviewing Cargo.lock, run python3 package.py on Linux
-with rattler-build installed. This stages an unsigned local .conda containing
-Python sources and the component. The native host and Redis client remain
-external. Use an empty output path. No release is authorized by the checksum.
-Dependency locking, independent verifier infrastructure, AST auditing,
-formal proofs, native Rattler solve/install, Sigstore verification, and live
-integration validation are outstanding. Keep automatic publication disabled.
+Keep this lane in a different database from the demo. Only the trusted importer
+should write policy history. Use dedicated service accounts, off-host key storage
+and a separate verifier system. Deployment, key provisioning and access controls
+are external. The CLI alone cannot enforce physical isolation. Never give a
+proposal generator write access to the verifier checkout, ledger or signing key.
+Run the native binary in a worker without access to holdout or production state.
+
+    python3 -m pip install -r requirements.txt
+    cargo test --offline --locked --manifest-path engine/Cargo.toml
+    cargo build --release --offline --locked --manifest-path engine/Cargo.toml
+    python3 telemetry.py < observations.jsonl > train.json
+    python3 native.py propose policies.db train.json > request.json
+
+Each line is an observation such as
+`{"id":"q","bucket":3,"route":"primary","success":1,"tokens":120,"ms":42}`.
+Supply both primary and secondary per ID. Conflicts and incomplete pairs fail
+the entire batch. Keep a stable ordinal bucket mapping. Adjacent buckets incur
+100 loss units per route change. One extra success saves 10,000 units, token
+and latency differences are clipped separately to ±500. Changing a bucket
+costs 500 units or one million below 30 observations. The Rust chain solver
+optimizes this objective exactly using two prefix states. This objective differs
+from the Python annealing experiment. Neither objective decides acceptance.
+
+On the verifier, provision a **raw 32-byte Ed25519 private key** outside Git
+and preserve the ledger across runs. Transfer only request and train files.
+Collect independent holdout observations locally. Run from trusted sources.
+
+    python3 referee.py ledger.db request.json train.json hidden.json /secure/policy.key > decision.json
+
+Return the signed packet only. On the importer, pin the matching raw 32-byte
+public key through an independent configuration channel.
+
+    python3 native.py apply policies.db decision.json /trusted/policy.pub
+
+Both accept and reject advance the chain. Reapplying the tip is idempotent.
+Archive packets in order, one per line. Preserve the current packet fingerprint
+from native.tip in a separately protected store. To restore policy state only:
+
+    python3 recover.py archive.jsonl /trusted/policy.pub "$CHECKPOINT" restored.db
+
+Recovery requires a new destination. It does not restore verifier replay
+history, stream offsets, or counters. Back those up separately. Never reset
+the verifier ledger to retry failed evaluations. The bridge reads local SQLite
+history and assumes its integrity after import. The breaker returns the legacy
+route after three consecutive disagreements and continues measuring the raw
+candidate until 100 consecutive matches. Results remain shadow-only.
+
+## Checks and package staging
+
+Run python3 proofs.py with libz3 installed. The SMT lemmas check the recurrence,
+arithmetic bounds and rejection model. They do not establish implementation
+equivalence. python3 audit.py checks a narrow set of Python AST patterns.
+The independent runner, pinned keys and release review remain necessary.
+
+CI resolves the host workspace lock each run and uploads it for review.
+Only the dependency-free engine lock is committed. Review a host lock before
+local staging with python3 package.py. The noarch package contains the demo
+controller, monitor, bridge and guest. The native host, worker, verifier and
+Redis client remain external. Use separate offline release keys. Review build
+provenance and tests first. Signing attests only file identity and revision.
+
+    python3 release.py sign "$ARTIFACT" "$REVISION" /secure/release.key artifact.json
+    python3 release.py verify "$ARTIFACT" "$REVISION" /trusted/release.pub artifact.json
+
+Pin the expected revision externally and protect verified bytes until use.
+CI exercises ephemeral signatures and Pixi resolution in a local test channel.
+Production publication, Sigstore integration and automatic rollout are disabled.

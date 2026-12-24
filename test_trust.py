@@ -96,3 +96,35 @@ class Boundary(unittest.TestCase):
         self.req["train"] = fingerprint(self.train)
         self.assertEqual(propose(self.db,self.train),self.req)
         self.assertEqual(apply(self.db,self.issue(),self.public),255)
+
+    def test_atomic_restore(self):
+        from recover import restore
+        archive, target = self.root/'archive', self.root/'restored.db'
+        packet = self.issue()
+        checkpoint = fingerprint(packet)
+        archive.write_text(json.dumps(packet))
+        with self.assertRaises(ValueError):
+            restore(archive,self.public,'0'*64,target)
+        self.assertFalse(target.exists())
+        damaged = dict(packet,signature='0'*128)
+        archive.write_text(json.dumps(damaged))
+        with self.assertRaises(InvalidSignature):
+            restore(archive,self.public,checkpoint,target)
+        self.assertFalse(target.exists())
+        archive.write_text(json.dumps(packet))
+        restore(archive,self.public,checkpoint,target)
+        with self.assertRaises(FileExistsError):
+            restore(archive,self.public,checkpoint,target)
+        from native import tip
+        db = sqlite3.connect(target)
+        self.addCleanup(db.close)
+        self.assertEqual(tip(db),(255,1,checkpoint))
+
+    def test_pairing(self):
+        from telemetry import join
+        event = dict(id='q',bucket=0,route='primary',success=0,tokens=4,ms=2)
+        a,b = json.dumps(event),json.dumps(dict(event,route='secondary',success=1))
+        self.assertEqual(join([b,a,b]),[['q',0,0,4,2,1,4,2]])
+        for batch in ([a],[a,b,json.dumps(dict(event,ms=1))]):
+            with self.assertRaises(ValueError):
+                join(batch)

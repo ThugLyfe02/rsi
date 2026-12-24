@@ -14,10 +14,16 @@ jobs:
       - run: pip install -r requirements.txt
       - run: cargo test --manifest-path engine/Cargo.toml --offline --locked
       - run: cargo build --manifest-path engine/Cargo.toml --release --offline --locked
+      - run: sudo apt-get update && sudo apt-get install -y libz3-4
+      - run: python proofs.py
       - run: python audit.py && python -m unittest -v
   component:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
@@ -33,6 +39,7 @@ jobs:
       - run: cargo test --locked -p rsi-host
       - run: cargo build --locked -p rsi-host
       - run: python smoke.py
+      - run: python stream_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: resolved-host-lock
